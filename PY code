@@ -1,5 +1,18 @@
 from datetime import datetime
 import os
+import sys
+from PyQt5.QtWidgets import QApplication, QWidget, QLabel, QVBoxLayout
+app = QApplication(sys.argv)
+
+window = QWidget()
+window.setWindowTitle("Telemetry Dashboard")
+window.setGeometry(100, 100, 400, 300)
+layout = QVBoxLayout()
+
+
+
+LOG_FILE = "sensor_log.txt"
+
 
 class Sensor:
     def __init__(self, name, value, unit=None):
@@ -9,12 +22,6 @@ class Sensor:
     
     def update_value(self, new_value):
         self.value = new_value
-    
-    def show_data(self):
-        if self.unit:
-            print(f"{self.name} Sensor : {self.value} {self.unit}")
-        else:
-            print(f"{self.name} Sensor : {self.value}")
     
     def __str__(self):
         return f"{self.name} Sensor : {self.value} {self.unit if self.unit else ''}"
@@ -29,34 +36,83 @@ class Sensor:
         elif self.name == "Light" and self.value < 100:
             return "Warning: Low Light!"
         else:
-            return f"{self.name} sensor is within normal ranges."
+            return "OK"
         
     def create_log(self):
-        log_message = f"{datetime.now()}: {self.name} Sensor - Value: {self.value} {self.unit if self.unit else ''}\n"
-        with open("sensor_log.txt", "a") as log_file:
-            log_file.write(log_message)
-    
-    def read_log(self):
-        if os.path.exists("sensor_log.txt"):
-            with open("sensor_log.txt", "r") as log_file:
-                logs = log_file.read()
-            print(f"Sensor Log:\n{logs}")
-        else:
-            print("No log file found.")
+        unit_text = self.unit if self.unit else "None"
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return f"{timestamp} | {self.name} | {self.value} | {unit_text} | {self.check_warning()}"
+
+
+def start_new_session():
+    with open(LOG_FILE, "a") as log_file:
+        log_file.write("\n===== NEW SESSION STARTED =====\n")
+
+
+def save_log(sensor):
+    with open(LOG_FILE, "a") as log_file:
+        log_file.write(sensor.create_log() + "\n")
+
+
+def read_logs():
+    if os.path.exists(LOG_FILE):
+        with open(LOG_FILE, "r") as log_file:
+            print(log_file.read())
+    else:
+        print("No log file found.")
+
+
+def system_summary(sensors):
+    total_sensors = len(sensors)
+    warnings = 0
+
+    for sensor in sensors:
+        if sensor.check_warning() != "OK":
+            warnings += 1
+
+    safe_sensors = total_sensors - warnings
+
+    print("\nSystem Summary:")
+    print(f"Total Sensors: {total_sensors}")
+    print(f"Warnings: {warnings}")
+    print(f"Safe Sensors: {safe_sensors}")
+
 
 sensors = [
     Sensor("Humidity", 66, "%"),
     Sensor("Temperature", 22, "C"),
     Sensor("Pressure", 1013, "hPa"),
-    Sensor("Light", 300,"lux"),
+    Sensor("Light", 300, "lux"),
     Sensor("Camera", "Active"),
     Sensor("Motion", "Inactive")
 ]
+
+temperature_label = QLabel(f"Temperature: {sensors[1].value} {sensors[1].unit}")
+humidity_label = QLabel(f"Humidity: {sensors[0].value} {sensors[0].unit}")
+pressure_label = QLabel(f"Pressure: {sensors[2].value} {sensors[2].unit}")
+has_warning = any(sensor.check_warning() != "OK" for sensor in sensors)
+
+status_text = "System Status: WARNING" if has_warning else "System Status: OK"
+
+status_label = QLabel(status_text)
+
+layout.addWidget(temperature_label)
+layout.addWidget(humidity_label)
+layout.addWidget(pressure_label)
+layout.addWidget(status_label)
+
+window.setLayout(layout)
+start_new_session()
 for sensor in sensors:
     print(sensor)
     print(sensor.check_warning())
-    sensor.create_log()
+    save_log(sensor)
 
+system_summary(sensors)
 print("\nReading Sensor Log:")
-for sensor in sensors:
-    sensor.read_log()
+read_logs()
+
+
+
+window.show()
+sys.exit(app.exec_())
